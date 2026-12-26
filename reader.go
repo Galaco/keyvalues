@@ -21,16 +21,36 @@ func syntaxError(at token, format string, args ...interface{}) *SyntaxError {
 	return &SyntaxError{Line: at.line, Column: at.column, Msg: fmt.Sprintf(format, args...)}
 }
 
+// DefaultMaxDepth is how deeply a Reader lets blocks nest unless
+// Reader.SetMaxDepth changes it. A top-level block has depth 1.
+//
+// The engine stops reading text KeyValues about 50 blocks deep, so real
+// files stay far below this. The limit keeps hostile input from building a
+// tree so deep that walking it (KeyValue.Patch, KeyValue.Replace,
+// Writer.Write) exhausts the stack, which crashes the program.
+const DefaultMaxDepth = 256
+
 // Reader parses KeyValues text. It handles any KeyValues based format, such as
 // gameinfo.txt, .vmt and .vmf files.
 type Reader struct {
-	r       io.Reader
-	escapes bool
+	r        io.Reader
+	escapes  bool
+	maxDepth int
 }
 
 // NewReader returns a Reader that parses r.
 func NewReader(r io.Reader) *Reader {
-	return &Reader{r: r}
+	return &Reader{r: r, maxDepth: DefaultMaxDepth}
+}
+
+// SetMaxDepth sets how deeply blocks may nest, a top-level block having
+// depth 1. Read returns a *SyntaxError for input that nests deeper. The
+// default is DefaultMaxDepth.
+//
+// A depth of 0 or less removes the limit. Only do that for trusted input:
+// operations that walk the tree recurse once per level.
+func (r *Reader) SetMaxDepth(depth int) {
+	r.maxDepth = depth
 }
 
 // UseEscapeSequences makes the Reader decode escape sequences such as \n and
@@ -47,18 +67,21 @@ func (r *Reader) UseEscapeSequences() {
 // read as UTF-16. Anything else is read as UTF-8, and a UTF-8 byte order mark
 // is skipped. Unpaired UTF-16 surrogates are read as U+FFFD.
 //
-// Malformed input returns a *SyntaxError. Errors from the underlying reader
-// are returned as is.
+// Malformed input, including blocks nested deeper than the maximum depth,
+// returns a *SyntaxError. Errors from the underlying reader are returned as
+// is.
 func (r *Reader) Read() (*KeyValue, error) {
 	s := newScanner(r.r, r.escapes)
-	doc, err := parse(s)
+	doc, err := parse(s, r.maxDepth)
 	if errors.Is(err, errTruncatedUTF16) {
 		return nil, &SyntaxError{Line: s.line, Column: s.column, Msg: errTruncatedUTF16.Error()}
 	}
 	return doc, err
 }
 
-func parse(s *scanner) (*KeyValue, error) {
+// parse reads a document. Blocks may nest at most maxDepth deep, or without
+// limit if maxDepth <= 0.
+func parse(s *scanner, maxDepth int) (*KeyValue, error) {
 	root := NewBlock("")
 
 	type openBlock struct {
@@ -98,6 +121,9 @@ func parse(s *scanner) (*KeyValue, error) {
 			node, err := readPair(s, t)
 			if err != nil {
 				return nil, err
+			}
+			if node.block && maxDepth > 0 && len(open) >= maxDepth {
+				return nil, syntaxError(t, "block %q is nested more than %d deep", node.key, maxDepth)
 			}
 			current.appendChild(node)
 			if node.block {

@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// FuzzRead checks that any input either parses into a well formed tree that
-// survives being written as UTF-8 and UTF-16 and read back unchanged, or
-// fails with a *SyntaxError.
+// FuzzRead checks that any input either parses into a well formed tree, no
+// deeper than DefaultMaxDepth, that survives being written as UTF-8 and UTF-16
+// and read back unchanged, or fails with a *SyntaxError.
 func FuzzRead(f *testing.F) {
 	for _, tc := range readCases {
 		f.Add(tc.input)
@@ -23,6 +23,8 @@ func FuzzRead(f *testing.F) {
 	for _, data := range fixtures(f) {
 		f.Add(data)
 	}
+	f.Add(nested(DefaultMaxDepth))
+	f.Add(nested(DefaultMaxDepth + 1))
 
 	f.Fuzz(func(t *testing.T, input string) {
 		for _, escapes := range []bool{false, true} {
@@ -39,9 +41,25 @@ func FuzzRead(f *testing.F) {
 				continue
 			}
 			checkParents(t, doc)
+			if d := depth(doc); d > DefaultMaxDepth {
+				t.Fatalf("escapes %v: tree is %d blocks deep, want at most %d", escapes, d, DefaultMaxDepth)
+			}
 			if err := roundTrip(input, escapes); err != nil {
 				t.Fatalf("escapes %v: %v", escapes, err)
 			}
 		}
 	})
+}
+
+// depth returns how deeply blocks nest below kv.
+func depth(kv *KeyValue) int {
+	deepest := 0
+	for _, child := range kv.children {
+		if child.block {
+			if d := 1 + depth(child); d > deepest {
+				deepest = d
+			}
+		}
+	}
+	return deepest
 }

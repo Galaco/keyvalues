@@ -92,6 +92,10 @@ when called.
 Malformed input returns a `*keyvalues.SyntaxError` with the line and column of the problem. Columns count characters,
 not bytes.
 
+Blocks may nest at most 256 deep (`keyvalues.DefaultMaxDepth`); deeper input returns a `*keyvalues.SyntaxError`. The
+engine itself stops about 50 deep, so real files are well within this. The limit stops hostile input from building a
+tree deep enough to crash the program when it is merged or written. Change it with `Reader.SetMaxDepth`.
+
 ### Writing
 ```golang
 material := keyvalues.NewBlock("LightmappedGeneric",
