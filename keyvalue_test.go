@@ -123,6 +123,42 @@ func TestKeyValue_FindAll(t *testing.T) {
 	}
 }
 
+func TestKeyValue_FindPatterns(t *testing.T) {
+	root := NewBlock("root",
+		NewKeyValue("pre-one", "1"),
+		NewKeyValue("PRE-two", "2"),
+		NewKeyValue("one-post", "3"),
+		NewKeyValue("two-post", "4"),
+		NewKeyValue("middle-value", "5"),
+		NewKeyValue("[literal]value", "6"),
+		NewKeyValue("", "7"),
+		NewKeyValue("literal*star", "8"),
+	)
+	tests := []struct {
+		pattern string
+		want    string
+	}{
+		{"pre*", `"pre-one"="1" "PRE-two"="2"`},
+		{"*post", `"one-post"="3" "two-post"="4"`},
+		{"mid*value", `"middle-value"="5"`},
+		{"[literal]*", `"[literal]value"="6"`},
+		{"*", `"pre-one"="1" "PRE-two"="2" "one-post"="3" "two-post"="4" "middle-value"="5" "[literal]value"="6" ""="7" "literal*star"="8"`},
+		{"", `""="7"`},
+		{"literal\\*star", `"literal*star"="8"`},
+		{"missing*", ""},
+	}
+	for _, tc := range tests {
+		if got := dumpNodes(root.FindAll(tc.pattern)); got != tc.want {
+			t.Errorf("FindAll(%q) = %s, want %s", tc.pattern, got, tc.want)
+		}
+	}
+
+	got, err := root.Find("pre*")
+	if err != nil || got != root.children[0] {
+		t.Errorf("Find(pre*) = %v, %v, want first matching child", got, err)
+	}
+}
+
 func TestKeyValue_Children(t *testing.T) {
 	root := NewBlock("root", NewKeyValue("a", "1"), NewKeyValue("b", "2"))
 	children := root.Children()
@@ -230,6 +266,14 @@ func TestKeyValue_RemoveChild(t *testing.T) {
 	}
 	if err := NewKeyValue("a", "b").RemoveChild("a"); !errors.Is(err, ErrNotBlock) {
 		t.Errorf("RemoveChild on leaf: got %v, want ErrNotBlock", err)
+	}
+
+	root = NewBlock("root", NewKeyValue("literal*star", "1"), NewKeyValue("literal-star", "2"))
+	if err := root.RemoveChild("literal*star"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := dumpNodes(root.Children()), `"literal-star"="2"`; got != want {
+		t.Errorf("RemoveChild changed the wrong key: got %s, want %s", got, want)
 	}
 }
 

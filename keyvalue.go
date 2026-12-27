@@ -80,26 +80,30 @@ func (kv *KeyValue) Children() []*KeyValue {
 	return append([]*KeyValue(nil), kv.children...)
 }
 
-// Find returns the first child whose key matches key, ignoring case.
+// Find returns the first child whose key matches pattern, ignoring case.
+// An asterisk in pattern matches zero or more characters. A backslash escapes
+// an asterisk or another backslash. Patterns without wildcards match exactly.
 // It returns an error wrapping ErrNotFound if there is no such child, or
 // ErrNotBlock if kv is a leaf.
-func (kv *KeyValue) Find(key string) (*KeyValue, error) {
+func (kv *KeyValue) Find(pattern string) (*KeyValue, error) {
 	if !kv.block {
-		return nil, fmt.Errorf("%w: cannot find %q in %q", ErrNotBlock, key, kv.key)
+		return nil, fmt.Errorf("%w: cannot find %q in %q", ErrNotBlock, pattern, kv.key)
 	}
-	if child := findIn(kv.children, key); child != nil {
+	if child := findPatternIn(kv.children, pattern); child != nil {
 		return child, nil
 	}
-	return nil, fmt.Errorf("%w: %q in %q", ErrNotFound, key, kv.key)
+	return nil, fmt.Errorf("%w: %q in %q", ErrNotFound, pattern, kv.key)
 }
 
-// FindAll returns every child whose key matches key, ignoring case. Keys may
-// repeat, such as "solid" in a .vmf. It returns nil if there are no matches or
-// kv is a leaf.
-func (kv *KeyValue) FindAll(key string) []*KeyValue {
+// FindAll returns every child whose key matches pattern, ignoring case. An
+// asterisk in pattern matches zero or more characters. A backslash escapes an
+// asterisk or another backslash. Patterns without wildcards match exactly.
+// Keys may repeat, such as "solid" in a .vmf. Results keep child order. It
+// returns nil if there are no matches or kv is a leaf.
+func (kv *KeyValue) FindAll(pattern string) []*KeyValue {
 	var matches []*KeyValue
 	for _, child := range kv.children {
-		if strings.EqualFold(child.key, key) {
+		if matchKey(pattern, child.key) {
 			matches = append(matches, child)
 		}
 	}
@@ -126,11 +130,14 @@ func (kv *KeyValue) AddChild(child *KeyValue) error {
 }
 
 // RemoveChild removes the first child whose key matches key, ignoring case.
-// It returns the same errors as Find.
+// It returns the same errors as Find for an exact key.
 func (kv *KeyValue) RemoveChild(key string) error {
-	child, err := kv.Find(key)
-	if err != nil {
-		return err
+	if !kv.block {
+		return fmt.Errorf("%w: cannot find %q in %q", ErrNotBlock, key, kv.key)
+	}
+	child := findIn(kv.children, key)
+	if child == nil {
+		return fmt.Errorf("%w: %q in %q", ErrNotFound, key, kv.key)
 	}
 	child.detach()
 	return nil
@@ -219,4 +226,77 @@ func findIn(nodes []*KeyValue, key string) *KeyValue {
 		}
 	}
 	return nil
+}
+
+func findPatternIn(nodes []*KeyValue, pattern string) *KeyValue {
+	for _, n := range nodes {
+		if matchKey(pattern, n.key) {
+			return n
+		}
+	}
+	return nil
+}
+
+type keyPatternRune struct {
+	value    rune
+	wildcard bool
+}
+
+func matchKey(pattern, key string) bool {
+	patternRunes, hasWildcard, hasEscape := compileKeyPattern(pattern)
+	if !hasWildcard && !hasEscape {
+		return strings.EqualFold(pattern, key)
+	}
+
+	keyRunes := []rune(key)
+	patternIndex, keyIndex := 0, 0
+	starIndex, starMatch := -1, 0
+	for keyIndex < len(keyRunes) {
+		if patternIndex < len(patternRunes) {
+			patternRune := patternRunes[patternIndex]
+			if !patternRune.wildcard && equalFoldRune(patternRune.value, keyRunes[keyIndex]) {
+				patternIndex++
+				keyIndex++
+				continue
+			}
+			if patternRune.wildcard {
+				starIndex = patternIndex
+				starMatch = keyIndex
+				patternIndex++
+				continue
+			}
+		}
+		if starIndex < 0 {
+			return false
+		}
+		patternIndex = starIndex + 1
+		starMatch++
+		keyIndex = starMatch
+	}
+	for patternIndex < len(patternRunes) && patternRunes[patternIndex].wildcard {
+		patternIndex++
+	}
+	return patternIndex == len(patternRunes)
+}
+
+func compileKeyPattern(pattern string) ([]keyPatternRune, bool, bool) {
+	runes := []rune(pattern)
+	compiled := make([]keyPatternRune, 0, len(runes))
+	var hasWildcard, hasEscape bool
+	for i := 0; i < len(runes); i++ {
+		if runes[i] == '\\' && i+1 < len(runes) && (runes[i+1] == '\\' || runes[i+1] == '*') {
+			i++
+			compiled = append(compiled, keyPatternRune{value: runes[i]})
+			hasEscape = true
+			continue
+		}
+		wildcard := runes[i] == '*'
+		compiled = append(compiled, keyPatternRune{value: runes[i], wildcard: wildcard})
+		hasWildcard = hasWildcard || wildcard
+	}
+	return compiled, hasWildcard, hasEscape
+}
+
+func equalFoldRune(a, b rune) bool {
+	return strings.EqualFold(string(a), string(b))
 }
