@@ -21,10 +21,13 @@
 // KeyValue.AsInt or KeyValue.AsFloat.
 //
 // Conditionals such as [$WIN32] are kept on the node they follow and can be
-// read with KeyValue.Condition. They are not evaluated.
+// read with KeyValue.Condition. KeyValue.Evaluate drops the nodes whose
+// conditional is false, as the engine does when it loads a file;
+// PCConditions gives the symbols the engine defines on a PC.
 //
-// Directives such as #base and #include are not resolved. They are read as
-// ordinary leaves at the top level of the document.
+// Directives such as #base and #include are read as ordinary leaves at the top
+// level of the document. Resolve applies them as the engine does, and ReadFS
+// reads a file from an fs.FS with its directives resolved.
 //
 // Input may be UTF-8, or UTF-16 starting with a byte order mark, as
 // localization files are. Writer.UseUTF16 writes UTF-16.

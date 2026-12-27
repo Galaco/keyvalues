@@ -79,9 +79,19 @@ when called.
 * Quoted and unquoted strings, including quoted values that span several lines.
 * `//` comments. A `//` inside a quoted string, such as a URL, is part of the string.
 * Braces anywhere: `"key" {`, `{ "a" "b" }` on one line, or no whitespace at all.
-* Conditionals such as `"key" "value" [$WIN32]`. They are kept on the node (`Condition()` returns `$WIN32`) but not
-  evaluated.
-* `#base` and `#include` directives are read as ordinary top-level leaves. They are not resolved.
+* Conditionals such as `"key" "value" [$WIN32]` or `[$WIN32&&!$OSX]`. They are kept on the node (`Condition()`
+  returns `$WIN32`). `Evaluate` returns a copy without the nodes whose conditional is false, as the engine does when it
+  loads a file:
+  ```go
+  doc, err = doc.Evaluate(keyvalues.PCConditions(runtime.GOOS)) // $WIN32 and the OS's symbols are true, $X360 false
+  ```
+* `#base` and `#include` directives are read as ordinary top-level leaves. `Resolve` applies them as the engine does:
+  an `#include` file's keys are appended, and a `#base` file fills in whatever the file lacks, with the file's own
+  values winning. `ReadFS` reads a file from an `fs.FS` and resolves its directives recursively, relative to each
+  file's directory, skipping missing files as the engine does and rejecting include cycles:
+  ```go
+  hud, err := keyvalues.ReadFS(os.DirFS("tf/custom/myhud"), "resource/ui/hudlayout.res")
+  ```
 * UTF-8, and UTF-16 (either byte order) as used by localization files. UTF-16 is detected from its byte order mark;
   anything without one is read as UTF-8.
 * `\n`, `\r\n` or `\r` line endings.

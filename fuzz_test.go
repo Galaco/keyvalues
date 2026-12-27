@@ -63,3 +63,17 @@ func depth(kv *KeyValue) int {
 	}
 	return deepest
 }
+
+// FuzzEvaluateConditional checks that any conditional either evaluates or
+// returns ErrConditional, without panicking.
+func FuzzEvaluateConditional(f *testing.F) {
+	for _, seed := range []string{"$X360", "!$WIN32", "$WIN32&&!$OSX", "($A||$B)&&!$C", "((", "&&"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, text string) {
+		_, err := evaluateConditional(text, map[string]bool{"$WIN32": true, "$A": true})
+		if err != nil && !errors.Is(err, ErrConditional) {
+			t.Fatalf("[%s]: unexpected error %v", text, err)
+		}
+	})
+}
