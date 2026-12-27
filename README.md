@@ -1,6 +1,6 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/galaco/KeyValues/v2.svg)](https://pkg.go.dev/github.com/galaco/KeyValues/v2)
 [![Go report card](https://goreportcard.com/badge/github.com/galaco/KeyValues)](https://goreportcard.com/report/github.com/galaco/KeyValues)
-[![Test](https://github.com/galaco/KeyValues/actions/workflows/test.yml/badge.svg)](https://github.com/galaco/KeyValues/actions/workflows/test.yml)
+[![CI](https://github.com/galaco/KeyValues/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/galaco/KeyValues/actions/workflows/ci.yml)
 
 # keyvalues
 > A zero-dependency library for reading and writing Valve KeyValues data.
