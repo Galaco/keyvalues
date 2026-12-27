@@ -68,6 +68,13 @@ func main() {
 }
 ```
 
+`Find` and `FindAll` match keys ignoring case. Their key patterns use `*` to
+match zero or more characters, so `FindAll("game*")` returns every child whose
+key starts with `game`. A backslash escapes `*` or another backslash when a
+literal is needed. Patterns without `*` match exactly, and results keep the
+order of the children in the document. The pattern syntax has no regular
+expression operators.
+
 Each node is either a **leaf**, holding a string value, or a **block**, holding child nodes. `Read` returns a document
 root: a block with an empty key whose children are the top-level nodes of the file, so files with several top-level
 nodes work the same way as files with one.

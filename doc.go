@@ -14,8 +14,10 @@
 //	}
 //
 // Reader.Read returns a document root: a block with an empty key whose
-// children are the top-level nodes of the input. Keys are matched ignoring
-// case, as the engine does.
+// children are the top-level nodes of the input. Find and FindAll match keys
+// ignoring case, as the engine does. Their patterns may contain * to match
+// zero or more characters. A backslash escapes an asterisk or another
+// backslash.
 //
 // Values are stored as strings and only converted when asked, with
 // KeyValue.AsInt or KeyValue.AsFloat.
