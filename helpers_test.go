@@ -115,7 +115,7 @@ func fixtures(t testing.TB) map[string]string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		files[path] = string(data)
+		files[filepath.ToSlash(path)] = string(data)
 	}
 	return files
 }
