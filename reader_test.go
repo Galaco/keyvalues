@@ -37,6 +37,7 @@ var readCases = []struct {
 	{"comment marker in quoted value", `"root" { "url" "http://example.com" }`, `"root"{"url"="http://example.com"}`},
 	{"comment marker in bare value", `url http://example.com`, `"url"="http://example.com"`},
 	{"comment after value", "\"a\" \"b\" // \"c\" \"d\"\n\"e\" \"f\"", `"a"="b" "e"="f"`},
+	{"comment ending in CR", "a 1 // note\rb 2", `"a"="1" "b"="2"`},
 	{"comment without newline", `"a" "b" // end`, `"a"="b"`},
 	{"comment between key and value", "\"a\" // note\n\"b\"", `"a"="b"`},
 	{"single slash is a bare token", `a /b`, `"a"="/b"`},
@@ -48,6 +49,7 @@ var readCases = []struct {
 	{"tabs and repeated spaces", "\t\"a\"\t\t\t\"b  c\"\t", `"a"="b  c"`},
 	{"surrounding spaces in value kept", `"a" " b "`, `"a"=" b "`},
 	{"multi-line quoted value", "\"a\" \"line 1\nline 2\"", `"a"="line 1\nline 2"`},
+	{"CR and CRLF in quoted value", "a \"one\rtwo\r\nthree\"", `"a"="one\rtwo\r\nthree"`},
 	{"backslashes are literal", `"path" "materials\nature\tree"`, `"path"="materials\\nature\\tree"`},
 	{"escaped quote is not special", `"a" "say \"hi\""`, `"a"="say \\" "hi\\"=""`},
 	{"numbers kept as written", `"a" "007" "b" "1.50" "c" 1e5`, `"a"="007" "b"="1.50" "c"="1e5"`},
@@ -101,6 +103,9 @@ var readErrorCases = []struct {
 	{"conditional before and after block", `"a" [$X] { } [$Y]`, 1, 14, `key "a" has more than one conditional`},
 	{"conditional then EOF", `"a" [$X]`, 1, 1, `key "a" has no value`},
 	{"column counts bytes after newline", "\"a\" \"b\"\n  }", 2, 3, "unexpected '}' with no open block"},
+	{"position after CR", "a 1\r  }", 2, 3, "unexpected '}' with no open block"},
+	{"position after CRLF", "a 1\r\n  }", 2, 3, "unexpected '}' with no open block"},
+	{"position after comment and blank line", "a 1 // note\r\r\n  }", 3, 3, "unexpected '}' with no open block"},
 }
 
 func TestRead_SyntaxErrors(t *testing.T) {
@@ -221,6 +226,7 @@ func TestRead_ReaderErrors(t *testing.T) {
 		{"immediately", iotest.ErrReader(errBoom)},
 		{"in whitespace", io.MultiReader(strings.NewReader(`"a" "b"  `), iotest.ErrReader(errBoom))},
 		{"in comment", io.MultiReader(strings.NewReader(`"a" "b" // c`), iotest.ErrReader(errBoom))},
+		{"after CR", io.MultiReader(strings.NewReader("a 1 // note\r"), iotest.ErrReader(errBoom))},
 		{"after single slash", io.MultiReader(strings.NewReader(`"a" "b" /`), iotest.ErrReader(errBoom))},
 		{"in quoted string", io.MultiReader(strings.NewReader(`"a" { "b" "c`), iotest.ErrReader(errBoom))},
 		{"in bare string", io.MultiReader(strings.NewReader(`a { b c`), iotest.ErrReader(errBoom))},
