@@ -33,6 +33,7 @@ type token struct {
 type scanner struct {
 	r       *bufio.Reader
 	escapes bool
+	prev    byte  // last byte read
 	err     error // from looking for a byte order mark, returned by the first scan
 
 	// Position of the next unread byte, both 1-based. Columns count
@@ -154,14 +155,11 @@ func (s *scanner) skipSpaceAndComments() error {
 	}
 }
 
-// skipLine consumes up to and including the next newline.
+// skipLine consumes a comment through the first CR or LF.
 func (s *scanner) skipLine() error {
 	for {
 		b, err := s.readByte()
-		if err == io.EOF || b == '\n' {
-			return nil
-		}
-		if err != nil {
+		if err != nil || b == '\r' || b == '\n' {
 			return err
 		}
 	}
@@ -228,12 +226,16 @@ func (s *scanner) readByte() (byte, error) {
 	if err != nil {
 		return 0, err
 	}
-	if b == '\n' {
-		s.line++
+	if b == '\r' || b == '\n' {
+		// Count CRLF once, keeping both bytes in quoted strings.
+		if b != '\n' || s.prev != '\r' {
+			s.line++
+		}
 		s.column = 1
 	} else if utf8.RuneStart(b) {
 		s.column++
 	}
+	s.prev = b
 	return b, nil
 }
 
